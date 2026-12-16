@@ -1,0 +1,19 @@
+{
+  "description": "Obsidian vault sync to Google Drive with full-scan hash diff, journal-based transactional sync, conflict copies and tombstones.",
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.24.0",
+    "obsidian": "latest",
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  },
+  "main": "main.js",
+  "name": "obsidian-gdrive-sync-prototype",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit -skipLibCheck && node esbuild.config.mjs production",
+    "dev": "node esbuild.config.mjs",
+    "test": "tsx --test tests/engine.test.ts tests/provider.test.ts tests/features.test.ts"
+  },
+  "version": "0.1.0"
+}

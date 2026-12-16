@@ -1,0 +1,1 @@
+{"author":"Kuo / Muse prototype","description":"Sync this vault with Google Drive. Full-scan hash diff, transactional journal, conflict copies, tombstone deletes.","id":"gdrive-sync-prototype","isDesktopOnly":false,"minAppVersion":"1.5.0","name":"Google Drive Sync (Prototype)","version":"0.1.0"}

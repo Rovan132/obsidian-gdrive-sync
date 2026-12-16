@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obsidian 同步外掛操作指南</title>
+<style>
+:root{--bg:#14161c;--card:#1e212b;--line:#343a4a;--tx:#e8eaf0;--mut:#9aa3b5;--acc:#7c6cff;--warn:#ffb020;--ok:#3ecf8e}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:"Noto Sans TC",system-ui,sans-serif;line-height:1.7}
+main{max-width:880px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:28px}h2{margin-top:40px;border-bottom:1px solid var(--line);padding-bottom:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:10px 0;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:14px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse;margin:12px 0}th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:#262b38}code{background:#262b38;padding:1px 6px;border-radius:6px}
+ol li,ul li{margin:6px 0}
+input[type=range]{flex:1;min-width:160px;accent-color:var(--acc)}
+.flow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}
+.box{background:#262b38;border:1px solid var(--line);border-radius:10px;padding:10px 14px;text-align:center}
+.arrow{color:var(--acc);font-weight:700}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 10px;font-size:13px}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:8px 16px;cursor:pointer;font-size:15px}
+#log{font-size:14px;min-height:90px}
+</style>
+</head>
+<body>
+<main>
+<h1>Obsidian 同步外掛操作指南</h1>
+<p>免費、Google Drive / OneDrive、多設備同一個 vault。開啟時拉取、編輯後自動推送、輪詢準即時同步；
+衝突不覆蓋、不遺失。這份指南沒有任何真實憑證，憑證由你本人建立後填進外掛設定。</p>
+
+<h2>1. 設定畫面示意</h2>
+<div class="card">
+  <div class="row"><strong>同步目標 1</strong><span class="badge">Google Drive</span></div>
+  <div class="row"><span>Client ID / Secret / Refresh Token</span><span class="mut">你建專案後填入（見第 4 節）</span></div>
+  <div class="row"><span>同步目標 2（選用，雙備份）</span><span class="badge">OneDrive</span></div>
+  <hr style="border-color:var(--line)">
+  <div class="row"><strong>輪詢拉取間隔</strong><span id="minv">5 分鐘</span></div>
+  <div class="row"><span class="mut">1 分鐘</span><input type="range" id="slider" min="1" max="30" value="5"><span class="mut">30 分鐘</span></div>
+  <div class="row"><span>開啟 Obsidian 時自動拉取</span><input type="checkbox" checked></div>
+  <div class="row"><span>編輯後自動推送（停打秒數可自訂 10~300 秒，預設 10 秒）</span><input type="checkbox" checked></div>
+  <div class="row"><span>關閉時自動推送</span><input type="checkbox" checked></div>
+  <div class="row"><span>同步 .obsidian 設定資料夾</span><input type="checkbox"></div>
+  <div class="row"><button id="demo">模擬一次完整同步</button></div>
+  <div id="log" class="mut">按上面按鈕看同步流程。</div>
+</div>
+<p class="mut">指令（命令面板）：<code>Pull now</code> 立即拉取、<code>Push now</code> 立即推送、<code>Sync now</code> 完整同步；左側欄也有同步按鈕。</p>
+
+<h2>2. 同步流程</h2>
+<div class="flow">
+  <div class="box">開啟 Obsidian<br>拉取一次</div><span class="arrow">→</span>
+  <div class="box">全量掃描 vault<br>算 hash 比對</div><span class="arrow">→</span>
+  <div class="box">待辦清單逐項執行<br>傳輸後驗 hash</div><span class="arrow">→</span>
+  <div class="box">清單最後更新<br>完成</div>
+</div>
+<ul>
+  <li><strong>外部改檔抓得到</strong>：全量掃描比對，不靠 app 內事件；非空 vault 可直接接管。</li>
+  <li><strong>crash 不遺失</strong>：待辦清單逐項打勾，中斷後下次開啟自動續做，不重複、不覆蓋。</li>
+  <li><strong>推送鎖</strong>：同步前在雲端放短效鎖，另一台看到就跳過；過期自動失效，防同時推送後蓋前。</li>
+  <li><strong>三方合併</strong>：改不同段落自動合併；兩邊都只在尾端追加自動拼成 abc+def；改同一行出衝突副本。</li>
+  <li><strong>衝突副本不增肥</strong>：同一檔案同一設備只留一份 <code>檔名 (衝突副本 設備名).md</code>，副本不再生副本，解決刪除後不復活。</li>
+  <li><strong>大小寫衝突</strong>（<code>Note.md</code> / <code>note.md</code>）偵測到就停下提示，不默默吃檔。</li>
+  <li>不是即時協作：同時改同一行仍需人工拼；輪詢 1 分鐘＋編輯後自動推送，接力編輯延遲約秒到一分鐘。</li>
+</ul>
+
+<h2>3. 多個 vault</h2>
+<p>外掛跑在單一 vault 內，只能管自己那個庫。多庫做法：<strong>每個 vault 各裝一份外掛</strong>，
+各自設定同步目標，雲端用不同資料夾分開（例如 <code>Obsidian/CNRLTH</code>、<code>Obsidian/交易筆記</code>）。
+帳號可共用同一個，也可不同庫不同帳號。</p>
+
+<h2>4. Google Cloud 專案建立步驟（Kuo 本人操作）</h2>
+<ol>
+  <li>到 Google Cloud Console，用你的帳號登入，建一個新專案（名稱隨意，例如 <code>obsidian-sync</code>）。</li>
+  <li>「API 和服務 → 程式庫」啟用 <strong>Google Drive API</strong>。</li>
+  <li>「OAuth 同意畫面」：User type 選 External，加入 scope <code>drive.file</code>（只能碰外掛自己建的檔案）。</li>
+  <li><span class="warn">發布應用程式</span>（Publish app → In production）。沒發布的話 refresh token 7 天就過期。</li>
+  <li>「憑證 → 建立 OAuth 用戶端 ID」，類型選 Desktop app，記下 <strong>Client ID</strong> 與 <strong>Client Secret</strong>。</li>
+  <li>走一次授權流程取得 <strong>refresh token</strong>（scope <code>https://www.googleapis.com/auth/drive.file</code>，參數 <code>access_type=offline&amp;prompt=consent</code>）。登入和按同意由你本人操作，不要把密碼或 token 貼在聊天裡。</li>
+  <li>把 Client ID / Secret / Refresh Token 填進外掛設定頁。Drive 資料夾首次同步自動建立。</li>
+</ol>
+
+<h2>5. OneDrive 步驟（選用，Kuo 本人操作）</h2>
+<ol>
+  <li>Azure Portal → App registrations 建應用程式，帳戶類型選個人＋組織帳戶。</li>
+  <li>API 權限加入 Microsoft Graph 委派權限 <code>Files.ReadWrite.AppFolder</code> 與 <code>offline_access</code>。檔案存在 app folder，碰不到其他 OneDrive 檔案。</li>
+  <li>Certificates &amp; secrets 建 client secret，記下 Client ID / Secret（注意 secret 有到期日，要輪換）。</li>
+  <li>走授權流程取得 refresh token，填進外掛設定；Tenant 填 <code>common</code>（個人＋工作）或 <code>consumers</code>（純個人）。</li>
+</ol>
+
+<h2>6. 測試 vault 安裝與跨裝置驗證清單</h2>
+<ol>
+  <li>建一個新的<strong>測試 vault</strong>（不要先裝正式 vault），開啟社群外掛。</li>
+  <li>把 <code>main.js</code>、<code>manifest.json</code> 複製到 <code>&lt;測試 vault&gt;/.obsidian/plugins/gdrive-sync-prototype/</code>，重新載入後啟用外掛。</li>
+  <li>設定頁填憑證，設備名填好分辨的名稱（例如「爪爪」「iPhone」）。</li>
+  <li>測試 vault 放幾則筆記與一張圖片，跑 <code>Sync now</code>。</li>
+  <li>iPhone：把整個測試 vault（含 <code>.obsidian/plugins/...</code>）複製進手機 Obsidian 資料夾，啟用外掛、填同一組憑證，跑 <code>Pull now</code>。</li>
+</ol>
+<table>
+<tr><th>驗證項目</th><th>預期結果</th><th>☐</th></tr>
+<tr><td>爪爪改筆記 → iPhone 拉取</td><td>iPhone 看到新內容</td><td>☐</td></tr>
+<tr><td>iPhone 改筆記 → 爪爪拉取</td><td>爪爪看到新內容</td><td>☐</td></tr>
+<tr><td>外部改檔（不用 Obsidian 直接改檔案）</td><td>同步抓得到並上傳</td><td>☐</td></tr>
+<tr><td>兩邊改不同段落</td><td>自動合併成一份</td><td>☐</td></tr>
+<tr><td>兩邊尾端追加 abc / def</td><td>自動拼成 abc+def</td><td>☐</td></tr>
+<tr><td>兩邊改同一行</td><td>一份衝突副本，兩份內容都在</td><td>☐</td></tr>
+<tr><td>刪除筆記</td><td>另一台跟著刪，不復活</td><td>☐</td></tr>
+<tr><td>同步中途關掉 Obsidian 再開</td><td>自動續做，檔案不丟</td><td>☐</td></tr>
+<tr><td>圖片附件</td><td>同步後完整可開</td><td>☐</td></tr>
+</table>
+<p class="ok">清單全過，再談換正式 vault：先停用舊的 richardx366 外掛，再啟用本外掛，避免兩個同步打架。</p>
+
+<h2>7. 缺項表格</h2>
+<table>
+<tr><th>缺什麼</th><th>誰處理</th><th>怎麼做</th></tr>
+<tr><td>Google Cloud 專案 + Client ID/Secret</td><td>Kuo</td><td>照第 4 節建專案、啟用 Drive API、發布 app</td></tr>
+<tr><td>OAuth 授權拿 refresh token</td><td>Kuo</td><td>本人登入按同意，token 填外掛設定（不要貼聊天）</td></tr>
+<tr><td>Azure app（OneDrive，選用）</td><td>Kuo</td><td>照第 5 節建應用程式 + secret</td></tr>
+<tr><td>測試 vault 安裝外掛</td><td>Kuo（Muse 可代操作爪爪）</td><td>照第 6 節複製檔案並啟用</td></tr>
+<tr><td>iPhone 跨裝置驗證</td><td>Kuo</td><td>測試 vault 複製進 iPhone，跑驗證清單</td></tr>
+<tr><td>真實 API 實測除錯</td><td>Muse</td><td>Kuo 提供錯誤訊息/截圖後修</td></tr>
+<tr><td>正式 vault 切換</td><td>雙方</td><td>測試全過後停用舊外掛再啟用本外掛</td></tr>
+</table>
+</main>
+<script>
+const slider=document.getElementById('slider'),minv=document.getElementById('minv');
+slider.oninput=()=>minv.textContent=slider.value+' 分鐘';
+document.getElementById('demo').onclick=()=>{
+  const log=document.getElementById('log');
+  const lines=['1. 取得推送鎖（另一台正在同步就跳過）',
+    '2. 全量掃描 vault，計算每個檔案 hash（外部改檔也抓得到）',
+    '3. 下載雲端清單三方比對：新增 2、修改 1、刪除 0、衝突 1',
+    '4. 改不同段落自動合併；尾端追加拼成 abc+def；改同一行出衝突副本',
+    '5. 逐項執行待辦清單，每項傳輸後驗證 hash 才打勾（crash 後續做）',
+    '6. 清單最後原子更新，釋放鎖，同步完成 ✓'];
+  log.innerHTML='';let i=0;
+  const t=setInterval(()=>{const d=document.createElement('div');d.textContent=lines[i++];log.appendChild(d);
+    if(i>=lines.length)clearInterval(t)},450);
+};
+</script>
+</body>
+</html>
