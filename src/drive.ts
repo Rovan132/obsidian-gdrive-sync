@@ -28,7 +28,7 @@ export class DriveRemoteStore implements StorageProvider {
   constructor(
     private creds: DriveCredentials,
     private onFolderCreated?: (folderId: string) => Promise<void>,
-    private fetchFn: typeof fetch = fetch,
+    private fetchFn: typeof fetch = (...args) => fetch(...args),
   ) {}
 
   private async token(): Promise<string> {

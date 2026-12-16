@@ -1,18 +1,23 @@
-# Obsidian Drive Sync（原型）
+# Drive Sync for Obsidian
 
-解決 richardx366 Google Drive Sync 外掛的兩個問題：啟用時 vault 必須為空、
-app 外部改檔偵測不到。本原型改用**全量掃描 + hash 三方比對**，
-非空 vault 可直接接管，外部寫入的檔案也抓得到。
+把 Obsidian vault 同步到你自己的 **Google Drive** 或 **OneDrive**，多設備共用同一個庫。
+免費、無第三方伺服器、資料只存在你自己的雲端帳號。
 
-支援 **Google Drive** 與 **OneDrive** 兩種儲存供應商（`StorageProvider`
-抽象層，`src/provider.ts`），可單一目標或雙目標同時同步（雙備份）。
+> English summary: Sync your Obsidian vault to your own Google Drive or OneDrive
+> across devices. Full-scan SHA-256 three-way diff (external edits are detected,
+> non-empty vaults can be adopted), transactional journal with crash resume,
+> three-way Markdown merge, conflict copies that don't proliferate, tombstone
+> deletes. Bring your own OAuth credentials; no third-party server ever sees
+> your notes. Not real-time collaboration — see Limitations.
 
 ## 功能
 
 - 開啟 Obsidian 時拉取一次；關閉時推送（best effort）；指令
-  Pull now / Push now / Sync now 即時執行
+  Pull now / Push now / Sync now 即時執行，左側欄按鈕
 - 準即時輪詢：設定頁拉桿 1~30 分鐘拉取一次
-- 編輯後自動推送（debounce，停打數秒推送，設定可開關與秒數 10~300，預設 10）
+- 編輯後自動推送（debounce，停打秒數可自訂 10~300 秒，預設 10 秒）
+- 全量掃描 + SHA-256 三方比對（基準清單／本機／遠端）：
+  外部改檔（其他程式直接寫入）抓得到，非空 vault 可直接接管
 - 交易式同步：journal 待辦清單逐項執行打勾、上傳/下載後驗證 hash、
   manifest 最後才提交；crash 或斷網後下次開啟自動續做，不重複不遺失
 - 三方合併（Markdown）：改不同段落自動合併；兩邊都只在尾端追加時
@@ -28,110 +33,119 @@ app 外部改檔偵測不到。本原型改用**全量掃描 + hash 三方比對
   不默默吃檔
 - 刪除用墓碑記錄傳播，不會被舊副本復活
 - `.obsidian` 資料夾預設不同步（設定可開）
-- 文件與圖片（二進位）皆以 SHA-256 比對
+- Google Drive 與 OneDrive 雙供應商，可單一目標或雙目標同時同步（雙備份）
+- 文件與圖片（二進位）皆以 SHA-256 比對，大檔案分段上傳
 
-## 架構
+## 安裝
 
-```
-src/engine.ts    同步引擎：掃描、diff、衝突、journal（與 API 解耦，可 mock 測試）
-src/provider.ts  StorageProvider 介面：list/upload/download/delete/metadata/manifest
-src/drive.ts     Google Drive 實作（drive.file scope）
-src/onedrive.ts  OneDrive 實作（Microsoft Graph，Files.ReadWrite.AppFolder）
-src/merge.ts     三方合併（段落合併 / 尾端追加 abc+def / 同行衝突）
-src/debounce.ts  編輯後自動推送的 debounce
-src/main.ts      Obsidian 外掛殼：設定、指令、輪詢、自動推送
-tests/           mock 測試 22 項（引擎 + 功能 + OneDrive provider）
-```
+### BRAT（推薦，測試版）
 
-遠端檔案以 URL 編碼扁平化檔名存在單一資料夾，實際路徑記錄在
-manifest。編碼是單射的：`a/b.md`、`a__b.md`、`a%2Fb.md` 三者不撞名。
+1. 在 Obsidian 社群外掛安裝並啟用 BRAT。
+2. BRAT 設定 → Add Beta plugin → 填入本 repo 網址。
+3. 在社群外掛清單啟用「Drive Sync for Obsidian」。
 
-## 多個 vault
+### 手動安裝
 
-Obsidian 外掛跑在單一 vault 內，天生只能管自己那個庫。
-多庫做法：每個 vault 各裝一份外掛，各自設定同步目標，
-雲端用不同資料夾分開（Google Drive 可指定不同 folderName/ID；
-OneDrive app folder 內以 vault 區分需不同 Azure app 或接受同 app folder
-以 manifest targetId 區分——正式多庫前需實測）。
-帳號可共用同一個，也可不同庫不同帳號。
+1. 從 GitHub Releases 下載 `main.js`、`manifest.json`（與 `styles.css` 若有）。
+2. 放到 `<vault>/.obsidian/plugins/drive-sync/`。
+3. 重新載入 Obsidian，在社群外掛啟用「Drive Sync for Obsidian」。
 
-## 開發
+> 從舊原型（`gdrive-sync-prototype`）升級：外掛 id 已改為 `drive-sync`，
+> 資料夾需改名為 `.obsidian/plugins/drive-sync/`，原 `data.json`
+> （含你填的憑證）一併搬過去，不要刪除，設定會保留。
 
-```bash
-npm install
-npm test        # 22 項 mock 測試
-npm run build   # tsc 型別檢查 + esbuild 打包 main.js
-```
+## 設定（自備 OAuth 憑證）
 
-## 安裝到測試 vault（不要直接裝正式 vault）
-
-1. 建一個新的測試 vault，開啟社群外掛。
-2. 把 `main.js`、`manifest.json` 複製到
-   `<測試 vault>/.obsidian/plugins/gdrive-sync-prototype/`。
-3. 重新載入 Obsidian，在社群外掛啟用「Google Drive Sync (Prototype)」。
-4. 設定頁選供應商（Google Drive / OneDrive，可兩個目標都啟用），
-   填入下方取得的 Client ID / Secret / Refresh Token。
-5. 先在測試 vault 放幾則筆記與一張圖片，跑 Sync now，
-   再到第二台設備（或第二個測試 vault）驗證拉取、衝突、刪除。
-
-iPhone：Obsidian iOS 需把整個測試 vault（含 `.obsidian/plugins/...`）
-複製進手機的 Obsidian 資料夾後啟用外掛，憑證在設定頁填入。
-
-## OAuth 憑證建立（使用者自備，token 只存本機 data.json）
+目前版本使用你自己的 OAuth 憑證，token 只存本機 `data.json`，
+不經過任何第三方伺服器。圖文步驟見 [guide.html](guide.html)。
 
 ### Google Drive
 
 1. Google Cloud Console 建專案，啟用 **Google Drive API**。
 2. OAuth 同意畫面：External，加入 `drive.file` scope
    （只能碰外掛自己建的檔案，非敏感範圍，免付費安全評估）。
+   應用程式名稱不要含 Google 商標字樣，標誌上傳會觸發驗證審查。
 3. **發布應用程式**（Publish app → In production），
-   否則 Testing 狀態的 refresh token 7 天過期。
-4. 建立 OAuth 用戶端（Desktop app），取得 Client ID / Secret。
-5. 用瀏覽器走一次授權流程取得 refresh token
-   （scope `https://www.googleapis.com/auth/drive.file`，
-   `access_type=offline&prompt=consent`），貼入外掛設定。
+   否則 Testing 狀態的 refresh token 7 天過期；
+   測試階段需把自己的帳號加入測試使用者才能授權。
+4. 建立 OAuth 用戶端（Desktop app），下載憑證 JSON。
+5. 本機跑 `py tools\get-google-refresh-token.py <憑證JSON路徑>`
+   （Windows；其他系統 `python3 tools/get-google-refresh-token.py <路徑>`），
+   瀏覽器開啟授權頁，本人登入按同意，refresh token 只顯示在終端機，
+   複製貼入外掛設定。工具只用 Python 標準函式庫，不寫入任何檔案。
+   拿到 token 後請刪除下載的憑證 JSON。
 6. Drive 資料夾首次同步自動建立，ID 會回填設定。
 
 ### OneDrive
 
 1. Azure Portal → App registrations 建應用程式，
-   支援帳戶類型選「個人 Microsoft 帳戶 + 組織帳戶」（或依需求）。
+   支援帳戶類型選個人＋組織帳戶（或依需求）。
 2. API 權限加入 Microsoft Graph 委派權限
    `Files.ReadWrite.AppFolder` 與 `offline_access`。
-   檔案存在 app folder（`Apps/<應用程式名>`），碰不到其他 OneDrive 檔案。
-3. Certificates & secrets 建 client secret，記下 Client ID / Secret。
-4. 走一次授權流程取得 refresh token
-   （scope `Files.ReadWrite.AppFolder offline_access`），貼入外掛設定。
-5. Tenant 欄位：個人+工作帳戶填 `common`，純個人帳戶可填 `consumers`。
+   檔案存在 app folder，碰不到其他 OneDrive 檔案。
+3. Certificates & secrets 建 client secret（有到期日，需輪換）。
+4. 走授權流程取得 refresh token，填入外掛設定；
+   Tenant 填 `common`（個人＋工作）或 `consumers`（純個人）。
 
-### 差異速記
+### 多個 vault
 
-| | Google Drive | OneDrive |
-|---|---|---|
-| 憑證來源 | Google Cloud 專案 | Azure App registration |
-| Scope | `drive.file` | `Files.ReadWrite.AppFolder` |
-| 檔案位置 | 自建資料夾（可見） | App folder（`Apps/...`） |
-| Token 過期陷阱 | Testing 狀態 7 天，須發布 | 無此陷阱，secret 本身有到期日需輪換 |
-| 上傳方式 | 小檔 multipart、大檔（>4MiB）resumable 分段 | 小檔 PUT content、大檔（>4MiB）upload session 分段 |
+Obsidian 外掛跑在單一 vault 內，天生只能管自己那個庫。
+多庫做法：每個 vault 各裝一份外掛，各自設定同步目標，
+雲端用不同資料夾分開。帳號可共用同一個，也可不同庫不同帳號。
 
-## 已知限制（原型）
+## 同步行為與衝突規則
 
-- 尚未用真實帳號實測 OAuth 與兩邊 API（測試全為 mock）
-- iOS 安裝與背景行為未驗證；Obsidian 沒開就不會同步（所有外掛共通）
-- 上傳後驗證需重新下載，首次全量同步流量約兩倍
-- 雙目標時兩邊 manifest 各自獨立，衝突副本可能在兩邊各產生一份
-- 三方合併的基準版快照只存本機（文字檔 ≤256KB）；
-  新設備第一次衝突無基準版時退回衝突副本
-- 非即時協作：同時編輯同一行仍出衝突副本，需人工拼
+- 推送前先檢查雲端清單：雲端版本跟你的基準版一致才准覆蓋。
+  若別人（或另一台設備）先推送了，你的推送會被擋下改走衝突流程，
+  不會後蓋前。
+- 兩邊都改了同一檔案：先試三方合併（不同段落、尾端追加自動合），
+  合不了才保留衝突副本，兩份都在，人工決定。
+- 同步中途 crash：待辦清單已存本機，重新開啟自動續做，
+  已完成的項目不重複，manifest 最後才更新。
+- 刪除會傳播到其他設備，不會被舊副本復活。
 
-## 缺項表格（誰處理）
+## 限制
 
-| 缺什麼 | 誰處理 | 怎麼做 |
-|---|---|---|
-| Google Cloud 專案 + Client ID/Secret | Kuo | 照下方步驟建專案、啟用 Drive API、發布 app |
-| OAuth 授權拿 refresh token | Kuo | 本人登入按同意，token 填外掛設定（不要貼聊天） |
-| Azure app（OneDrive，選用） | Kuo | App registrations 建應用程式 + secret |
-| 測試 vault 安裝外掛 | Kuo（Muse 可代操作爪爪） | 複製 main.js/manifest.json 到測試 vault |
-| iPhone 跨裝置驗證 | Kuo | 測試 vault 複製進 iPhone Obsidian 後跑驗證清單 |
-| 真實 API 實測除錯 | Muse | Kuo 提供錯誤訊息/截圖後修 |
-| 正式 vault 切換 | 雙方 | 測試全過後，停用舊外掛再啟用本外掛 |
+- **不是即時協作**：檔案同步搬的是整份檔案，兩個人同時改同一行
+  仍需人工拼。輪詢 1 分鐘＋編輯後自動推送，接力編輯延遲約秒到一分鐘。
+- Obsidian 關閉時不同步；iOS 背景不執行同步，開啟 app 時拉取。
+- 目前需自備 OAuth 憑證（見設定）；共用授權 app 規劃中。
+
+## 隱私
+
+- 筆記與圖片只在你的設備與你自己的 Google Drive / OneDrive 之間傳輸，
+  無第三方伺服器、不收集任何資料、無分析追蹤。
+- Google Drive 使用 `drive.file` 範圍：外掛只能存取自己建立的檔案，
+  看不到你 Drive 裡其他檔案。
+- OneDrive 使用 app folder：檔案存在專屬資料夾，碰不到其他檔案。
+- 憑證與 refresh token 只存在本機 vault 的 `data.json`。
+- 詳細說明見[隱私權政策](docs/privacy.html)。
+
+## 開發
+
+```bash
+npm install
+npm test        # mock 測試（引擎 + 功能 + provider）
+npm run build   # tsc 型別檢查 + esbuild 打包 main.js
+```
+
+架構：
+
+```
+src/engine.ts    同步引擎：掃描、diff、衝突、journal（與 API 解耦，可 mock 測試）
+src/provider.ts  StorageProvider 介面：list/upload/download/delete/metadata/manifest
+src/drive.ts     Google Drive 實作（drive.file scope）
+src/onedrive.ts  OneDrive 實作（Microsoft Graph，Files.ReadWrite.AppFolder）
+src/merge.ts     三方合併（段落合併 / 尾端追加 / 同行衝突）
+src/debounce.ts  編輯後自動推送的 debounce
+src/main.ts      Obsidian 外掛殼：設定、指令、輪詢、自動推送
+tools/           refresh token 取得工具（Python 標準函式庫）
+tests/           mock 測試
+```
+
+遠端檔案以 URL 編碼扁平化檔名存在單一資料夾，實際路徑記錄在
+manifest。編碼是單射的：`a/b.md`、`a__b.md`、`a%2Fb.md` 三者不撞名。
+
+## 授權
+
+MIT，見 [LICENSE](LICENSE)。

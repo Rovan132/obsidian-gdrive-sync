@@ -1,1 +1,10 @@
-{"author":"Kuo / Muse prototype","description":"Sync this vault with Google Drive. Full-scan hash diff, transactional journal, conflict copies, tombstone deletes.","id":"gdrive-sync-prototype","isDesktopOnly":false,"minAppVersion":"1.5.0","name":"Google Drive Sync (Prototype)","version":"0.1.0"}
+{
+  "id": "drive-sync",
+  "name": "Drive Sync for Obsidian",
+  "version": "0.2.0",
+  "minAppVersion": "1.5.0",
+  "description": "Sync this vault with your own Google Drive or OneDrive. Full-scan hash diff, transactional journal, three-way merge, conflict copies and tombstone deletes.",
+  "author": "Kuo",
+  "authorUrl": "https://github.com/Rovan132",
+  "isDesktopOnly": false
+}

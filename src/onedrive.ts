@@ -30,7 +30,7 @@ export class OneDriveRemoteStore implements StorageProvider {
 
   constructor(
     private creds: OneDriveCredentials,
-    private fetchFn: typeof fetch = fetch,
+    private fetchFn: typeof fetch = (...args) => fetch(...args),
   ) {}
 
   private async token(): Promise<string> {
