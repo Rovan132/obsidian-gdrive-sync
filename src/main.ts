@@ -155,7 +155,7 @@ export default class GDriveSyncPlugin extends Plugin {
       name: "Sync now (full)",
       callback: () => void this.runSync("full"),
     });
-    this.addRibbonIcon("refresh-cw", "Google Drive Sync", () =>
+    this.addRibbonIcon("refresh-cw", "C&R OD Sync", () =>
       void this.runSync("full"),
     );
 
@@ -199,7 +199,7 @@ export default class GDriveSyncPlugin extends Plugin {
       (t) => t.enabled && t.refreshToken && t.clientId,
     );
     if (targets.length === 0) {
-      new Notice("Drive Sync: enable a target and fill in credentials first.");
+      new Notice("C&R OD Sync: enable a target and fill in credentials first.");
       return;
     }
     this.syncing = true;
@@ -217,7 +217,7 @@ export default class GDriveSyncPlugin extends Plugin {
           deviceName: this.settings.deviceName,
           includeObsidianDir: this.settings.includeObsidianDir,
           mode,
-          onWarning: (msg) => new Notice(`Drive Sync: ${msg}`),
+          onWarning: (msg) => new Notice(`C&R OD Sync: ${msg}`),
         });
         const { actions, resumed } = await engine.sync();
         new Notice(
@@ -225,7 +225,7 @@ export default class GDriveSyncPlugin extends Plugin {
         );
       }
     } catch (e) {
-      new Notice(`Drive Sync failed: ${String(e)}`);
+      new Notice(`C&R OD Sync failed: ${String(e)}`);
       console.error(e);
     } finally {
       this.syncing = false;

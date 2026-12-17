@@ -1,6 +1,6 @@
 {
   "id": "drive-sync",
-  "name": "Drive Sync for Obsidian",
+  "name": "C&R OD Sync",
   "version": "0.2.0",
   "minAppVersion": "1.5.0",
   "description": "Sync this vault with your own Google Drive or OneDrive. Full-scan hash diff, transactional journal, three-way merge, conflict copies and tombstone deletes.",

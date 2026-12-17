@@ -1,4 +1,4 @@
-# Drive Sync for Obsidian
+# C&R OD Sync
 
 把 Obsidian vault 同步到你自己的 **Google Drive** 或 **OneDrive**，多設備共用同一個庫。
 免費、無第三方伺服器、資料只存在你自己的雲端帳號。
@@ -42,13 +42,13 @@
 
 1. 在 Obsidian 社群外掛安裝並啟用 BRAT。
 2. BRAT 設定 → Add Beta plugin → 填入本 repo 網址。
-3. 在社群外掛清單啟用「Drive Sync for Obsidian」。
+3. 在社群外掛清單啟用「C&R OD Sync」。
 
 ### 手動安裝
 
 1. 從 GitHub Releases 下載 `main.js`、`manifest.json`（與 `styles.css` 若有）。
 2. 放到 `<vault>/.obsidian/plugins/drive-sync/`。
-3. 重新載入 Obsidian，在社群外掛啟用「Drive Sync for Obsidian」。
+3. 重新載入 Obsidian，在社群外掛啟用「C&R OD Sync」。
 
 > 從舊原型（`gdrive-sync-prototype`）升級：外掛 id 已改為 `drive-sync`，
 > 資料夾需改名為 `.obsidian/plugins/drive-sync/`，原 `data.json`
